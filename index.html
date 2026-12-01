@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OrderWise</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #f4f6f3;
+      color: #17231c;
+      font: 16px/1.5 system-ui, sans-serif;
+    }
+    main { width: min(900px, calc(100% - 32px)); margin: 40px auto; }
+    h1 { margin: 0 0 20px; letter-spacing: -.04em; }
+    h2 { margin: 0 0 16px; font-size: 1.25rem; }
+    section {
+      margin-bottom: 16px;
+      padding: clamp(16px, 3vw, 28px);
+      background: white;
+      border: 1px solid #dbe3db;
+      border-radius: 14px;
+    }
+    label { display: block; margin: 12px 0 4px; font-weight: 600; }
+    input, textarea, select, button { font: inherit; }
+    input, textarea, select {
+      padding: 8px;
+      border: 1px solid #bfcbbf;
+      border-radius: 6px;
+      background: white;
+      color: inherit;
+    }
+    textarea, #address, #recording { width: 100%; }
+    textarea { resize: vertical; }
+    button {
+      padding: 8px 14px;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      background: #1e5b40;
+      color: white;
+      cursor: pointer;
+    }
+    button:disabled { opacity: .55; cursor: wait; }
+    .secondary { background: white; color: #1e5b40; border-color: #bfcbbf; }
+    #submit { margin-top: 12px; }
+    #status:not(:empty) { margin: 12px 0 0; }
+    #unmatched-box { background: #fff5df; padding: 10px 12px; border-radius: 6px; }
+    .table-scroll { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; min-width: 26rem; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #dbe3db; }
+    td select { width: 100%; }
+    td input { width: 4.5rem; }
+    .summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 16px;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>OrderWise</h1>
+
+    <section>
+      <h2>Upload a voice note</h2>
+      <form id="upload">
+        <label for="recording">Customer recording</label>
+        <input id="recording" name="audio" type="file" accept="audio/*,video/mp4,.mp4" required>
+        <button id="submit" type="submit">Generate draft ticket</button>
+      </form>
+      <p id="status" role="status"></p>
+    </section>
+
+    <section id="review" hidden>
+      <h2>Review draft ticket</h2>
+
+      <label for="transcript">Transcript</label>
+      <textarea id="transcript" rows="3" dir="auto" readonly></textarea>
+
+      <p id="unmatched-box" hidden>
+        <strong>Check this wording</strong> <span id="unmatched" dir="auto"></span>
+      </p>
+
+      <div class="table-scroll">
+        <table aria-label="Draft kitchen ticket">
+          <thead>
+            <tr><th>Dish</th><th>Quantity</th><th>Amount</th><th>Action</th></tr>
+          </thead>
+          <tbody id="items"></tbody>
+        </table>
+      </div>
+
+      <div class="summary">
+        <button id="add" class="secondary" type="button">Add item</button>
+        <strong>Draft total <output id="total"></output></strong>
+      </div>
+
+      <label for="address">Delivery address</label>
+      <input id="address" type="text" dir="auto">
+    </section>
+  </main>
+
+  <script>
+    const upload = document.querySelector("#upload");
+    const submit = document.querySelector("#submit");
+    const status = document.querySelector("#status");
+    const review = document.querySelector("#review");
+    const rows = document.querySelector("#items");
+    const add = document.querySelector("#add");
+    const total = document.querySelector("#total");
+    const money = new Intl.NumberFormat("en-PK", {
+      style: "currency", currency: "PKR", maximumFractionDigits: 0
+    });
+
+    let menu = [];
+
+    function updateTotal() {
+      let amount = 0;
+      let valid = true;
+      for (const row of rows.rows) {
+        const dish = menu.find(item => item.id === Number(row.querySelector("select").value));
+        const quantity = row.querySelector("input");
+        if (quantity.validity.valid) {
+          const lineTotal = dish.unit_price_pkr * quantity.valueAsNumber;
+          row.cells[2].textContent = money.format(lineTotal);
+          amount += lineTotal;
+        } else {
+          row.cells[2].textContent = "—";
+          valid = false;
+        }
+      }
+      total.textContent = valid ? money.format(amount) : "—";
+    }
+
+    function addRow(dishId, count) {
+      const row = rows.insertRow();
+      const dish = document.createElement("select");
+      dish.setAttribute("aria-label", "Dish");
+      for (const item of menu) dish.add(new Option(item.name, item.id));
+      dish.value = dishId;
+      dish.addEventListener("change", updateTotal);
+      row.insertCell().append(dish);
+
+      const quantity = document.createElement("input");
+      quantity.type = "number";
+      quantity.min = "1";
+      quantity.required = true;
+      quantity.value = count;
+      quantity.setAttribute("aria-label", "Quantity");
+      quantity.addEventListener("input", updateTotal);
+      row.insertCell().append(quantity);
+      row.insertCell();
+
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "secondary";
+      remove.textContent = "Remove";
+      remove.addEventListener("click", () => {
+        row.remove();
+        updateTotal();
+      });
+      row.insertCell().append(remove);
+    }
+
+    add.addEventListener("click", () => {
+      addRow(menu[0].id, 1);
+      updateTotal();
+    });
+
+    upload.addEventListener("submit", async event => {
+      event.preventDefault();
+      review.hidden = true;
+      submit.disabled = true;
+      status.textContent = "Transcribing the voice note…";
+
+      try {
+        const response = await fetch("/api/tickets/draft", {
+          method: "POST",
+          body: new FormData(upload)
+        });
+        const data = await response.json().catch(() => null);
+        if (!response.ok) {
+          const detail = typeof data?.detail === "string" ? data.detail : "Audio processing failed.";
+          throw new Error(detail);
+        }
+
+        const ticket = data.ticket;
+        menu = data.menu;
+        add.disabled = menu.length === 0;
+        rows.replaceChildren();
+        for (const item of ticket.items) addRow(item.menu_item_id, item.quantity);
+        updateTotal();
+
+        document.querySelector("#transcript").value = ticket.transcript;
+        document.querySelector("#address").value = "";
+        document.querySelector("#unmatched").textContent = ticket.unmatched_text.join(" · ");
+        document.querySelector("#unmatched-box").hidden = ticket.unmatched_text.length === 0;
+        review.hidden = false;
+        status.textContent = ticket.items.length ? "Draft ready." : "Review the transcript and add items.";
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        submit.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
