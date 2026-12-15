@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Menu | OrderWise</title>
+  <link rel="stylesheet" href="/static/orderwise.css">
+</head>
+<body>
+  <a class="skip-link" href="#workspace">Skip to content</a>
+  <aside class="sidebar">
+    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">O</span><span class="brand-name">OrderWise</span></a>
+    <nav aria-label="OrderWise navigation">
+      <a href="/"><span class="nav-symbol" aria-hidden="true">&#9638;</span>Orders</a>
+      <a href="/menu" aria-current="page"><span class="nav-symbol" aria-hidden="true">&#9776;</span>Menu</a>
+      <a href="/operations"><span class="nav-symbol" aria-hidden="true">&#9636;</span>Operations</a>
+    </nav>
+  </aside>
+  <main id="workspace" tabindex="-1">
+    <header class="page-header">
+      <div><h1>Menu management</h1><p>Manage dishes, prices, and the spoken names OrderWise recognises.</p></div>
+    </header>
+
+    <div class="menu-layout">
+    <section class="menu-editor">
+      <div class="section-head"><h2 id="edit-heading">Add dish</h2></div>
+      <form id="edit-item">
+        <div class="fields">
+          <div>
+            <label for="dish-name">Dish name</label>
+            <input id="dish-name" required>
+          </div>
+          <div>
+            <label for="category">Category</label>
+            <input id="category" required>
+          </div>
+          <div>
+            <label for="price">Price in rupees</label>
+            <input id="price" type="number" min="0" step="1" max="9007199254740991">
+          </div>
+          <div>
+            <label for="aliases">Spoken aliases, comma separated</label>
+            <input id="aliases" dir="auto">
+          </div>
+        </div>
+
+        <label class="availability">
+          <input id="available" type="checkbox" checked>
+          Available to order
+        </label>
+
+        <div class="actions">
+          <button id="save" type="submit">Save dish</button>
+          <button type="reset">New dish</button>
+        </div>
+        <p id="message" role="status"></p>
+      </form>
+    </section>
+
+    <section class="catalog-panel">
+      <div class="section-head"><h2>Menu catalog</h2><button id="reload-menu" class="secondary compact" type="button">Refresh</button></div>
+      <label for="filter">Find a dish or category</label>
+      <input id="filter" type="search">
+      <p id="catalog-message" role="status"></p>
+      <p id="catalog-empty" class="muted" hidden>No dishes match this search.</p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Menu dishes">
+        <table aria-label="Menu catalog">
+          <thead>
+            <tr><th>Dish</th><th>Category</th><th>Price</th><th>Availability</th><th>Action</th></tr>
+          </thead>
+          <tbody id="catalog"></tbody>
+        </table>
+      </div>
+    </section>
+    </div>
+  </main>
+
+  <script src="/static/orderwise.js"></script>
+  <script>
+    const form = document.querySelector("#edit-item");
+    const heading = document.querySelector("#edit-heading");
+    const dishName = document.querySelector("#dish-name");
+    const category = document.querySelector("#category");
+    const price = document.querySelector("#price");
+    const aliases = document.querySelector("#aliases");
+    const available = document.querySelector("#available");
+    const message = document.querySelector("#message");
+    const catalogMessage = document.querySelector("#catalog-message");
+    const filter = document.querySelector("#filter");
+    const rows = document.querySelector("#catalog");
+    const save = document.querySelector("#save");
+
+    let catalog = [];
+    let editingId = null;
+
+    function renderCatalog() {
+      const query = filter.value.trim().toLowerCase();
+      rows.replaceChildren();
+
+      for (const item of catalog) {
+        if (!`${item.name} ${item.category}`.toLowerCase().includes(query)) continue;
+
+        const row = rows.insertRow();
+        const amount = item.unit_price_pkr === null
+          ? "Price needed"
+          : `Rs ${item.unit_price_pkr.toLocaleString("en-PK")}`;
+        const state = item.is_available && item.unit_price_pkr !== null
+          ? "Available"
+          : "Unavailable";
+
+        for (const value of [item.name, item.category, amount]) {
+          row.insertCell().textContent = value;
+        }
+
+        row.insertCell().append(statusPill(state, state === "Available" ? "good" : ""));
+        const edit = document.createElement("button");
+        edit.className = "secondary compact";
+        edit.type = "button";
+        edit.textContent = "Edit";
+        edit.setAttribute("aria-label", `Edit ${item.name}`);
+        edit.addEventListener("click", () => {
+          if (save.disabled) return;
+          editingId = item.id;
+          heading.textContent = "Edit dish";
+          dishName.value = item.name;
+          category.value = item.category;
+          price.value = item.unit_price_pkr ?? "";
+          aliases.value = item.aliases.join(", ");
+          available.checked = item.is_available;
+          showStatus(message);
+          dishName.focus();
+        });
+        row.insertCell().append(edit);
+      }
+      const empty = document.querySelector("#catalog-empty");
+      empty.hidden = rows.rows.length > 0 || !catalog.length;
+    }
+
+    const refresh = document.querySelector("#reload-menu");
+
+    async function loadCatalog() {
+      refresh.disabled = true;
+      showStatus(catalogMessage, "Loading menu…");
+      try {
+        catalog = await requestJSON("/api/menu", undefined, "Could not load the menu.");
+        renderCatalog();
+        showStatus(catalogMessage, catalog.length ? "" : "No dishes yet. Add your first dish.");
+      } catch (error) {
+        showStatus(catalogMessage, `${error.message} Use Refresh to try again.`, "error");
+      } finally {
+        refresh.disabled = false;
+      }
+    }
+
+    refresh.addEventListener("click", loadCatalog);
+    filter.addEventListener("input", renderCatalog);
+
+    form.addEventListener("reset", event => {
+      if (save.disabled && event.isTrusted) {
+        event.preventDefault();
+        return;
+      }
+      editingId = null;
+      heading.textContent = "Add dish";
+      showStatus(message);
+    });
+
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (save.disabled || refresh.disabled) return;
+      if (available.checked && price.value === "") {
+        showStatus(message, "Set a price before making this dish available.", "error");
+        price.focus();
+        return;
+      }
+      const updating = editingId !== null;
+      const url = updating ? `/api/menu/${editingId}` : "/api/menu";
+      save.disabled = true;
+      refresh.disabled = true;
+      showStatus(message, "Saving…");
+
+      try {
+        await requestJSON(url, {
+          method: updating ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: dishName.value,
+            category: category.value,
+            unit_price_pkr: price.value === "" ? null : price.valueAsNumber,
+            aliases: aliases.value.split(",").map(alias => alias.trim()).filter(Boolean),
+            is_available: available.checked
+          })
+        }, "Could not save this dish.");
+
+        form.reset();
+        showStatus(message, "Menu item saved.");
+        await loadCatalog();
+      } catch (error) {
+        showStatus(message, error.message, "error");
+      } finally {
+        save.disabled = false;
+        refresh.disabled = false;
+      }
+    });
+
+    loadCatalog();
+  </script>
+</body>
+</html>

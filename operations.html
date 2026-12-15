@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Operations | OrderWise</title>
+  <link rel="stylesheet" href="/static/orderwise.css">
+</head>
+<body>
+  <a class="skip-link" href="#workspace">Skip to content</a>
+  <aside class="sidebar">
+    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">O</span><span class="brand-name">OrderWise</span></a>
+    <nav aria-label="OrderWise navigation">
+      <a href="/"><span class="nav-symbol" aria-hidden="true">&#9638;</span>Orders</a>
+      <a href="/menu"><span class="nav-symbol" aria-hidden="true">&#9776;</span>Menu</a>
+      <a href="/operations" aria-current="page"><span class="nav-symbol" aria-hidden="true">&#9636;</span>Operations</a>
+    </nav>
+  </aside>
+  <main id="workspace" tabindex="-1">
+    <header class="page-header">
+      <div><h1>Restaurant operations</h1><p>Track deliveries, confirm payments, and see how your restaurant is doing.</p></div>
+    </header>
+
+    <section>
+      <div class="section-head"><h2>All-time analytics</h2><button id="reload-board" class="secondary compact" type="button">Refresh</button></div>
+      <div class="analytics">
+      <dl>
+        <div><dt>Saved orders</dt><dd id="order-count">—</dd></div>
+        <div><dt>Completed</dt><dd id="completed">—</dd></div>
+        <div><dt>Collected</dt><dd id="collected">—</dd></div>
+        <div><dt>Outstanding</dt><dd id="outstanding">—</dd></div>
+      </dl>
+      <div><h3>Top dishes by delivered quantity</h3>
+      <p id="top-empty" hidden>No delivered orders yet.</p>
+      <ol id="top-dishes"></ol></div>
+      </div>
+    </section>
+
+    <section>
+      <div class="section-head"><h2>Manage orders</h2></div>
+      <p id="notice" role="status">Loading orders…</p>
+      <div class="table-scroll operations-table" tabindex="0" role="region" aria-label="Manage order statuses">
+        <table aria-label="Order status and payments">
+          <thead>
+            <tr>
+              <th>Order</th><th>Items</th><th>Address</th><th>Total</th>
+              <th>Payment method</th><th>Fulfilment</th><th>Payment status</th>
+            </tr>
+          </thead>
+          <tbody id="order-rows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/orderwise.js"></script>
+  <script>
+    const money = new Intl.NumberFormat("en-PK", {
+      style: "currency", currency: "PKR", maximumFractionDigits: 0
+    });
+    const orderRows = document.querySelector("#order-rows");
+    const topDishes = document.querySelector("#top-dishes");
+    const notice = document.querySelector("#notice");
+
+    const fulfilment = {
+      pending: "Choose outcome",
+      delivered: "Delivered",
+      cancelled: "Cancelled"
+    };
+    const payments = { pending: "Pending", paid: "Paid", cancelled: "Cancelled" };
+
+    function statusSelect(order, field, label, choices) {
+      const select = document.createElement("select");
+      select.setAttribute("aria-label", `${label} for order ${order.id}`);
+      for (const [value, title] of Object.entries(choices)) {
+        const option = new Option(title, value);
+        option.disabled = field === "order_status" && value === "pending";
+        select.add(option);
+      }
+      select.value = order[field];
+
+      select.addEventListener("change", async () => {
+        const refresh = document.querySelector("#reload-board");
+        if (refresh.disabled) return;
+        refresh.disabled = true;
+        const controls = orderRows.querySelectorAll("select");
+        for (const control of controls) control.disabled = true;
+        showStatus(notice, "Saving…");
+
+        let updated;
+        try {
+          updated = await requestJSON(`/api/orders/${order.id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ [field]: select.value })
+          });
+        } catch (error) {
+          select.value = order[field];
+          showStatus(notice, error.message, "error");
+          refresh.disabled = false;
+          for (const control of controls) control.disabled = false;
+          return;
+        }
+
+        try {
+          await loadBoard();
+          const message = field === "order_status" && updated.order_status === "cancelled"
+            ? `Order #${order.id} and its payment were cancelled.`
+            : `Order #${order.id} updated.`;
+          showStatus(notice, message);
+        } catch (error) {
+          renderOrder(select.closest("tr"), { ...order, ...updated });
+          showStatus(notice, `Order #${order.id} saved. Use Refresh to update analytics.`, "error");
+        } finally {
+          refresh.disabled = false;
+          for (const control of controls) control.disabled = false;
+        }
+      });
+
+      return select;
+    }
+
+    function renderOrder(row, order) {
+      row.replaceChildren();
+      const method = order.payment_method === "cod" ? "Cash on delivery" : "Bank transfer";
+      for (const text of [
+        `#${order.id}`, order.item_summary, order.delivery_address, money.format(order.total_pkr), method
+      ]) {
+        row.insertCell().textContent = text;
+      }
+
+      row.insertCell().append(statusSelect(order, "order_status", "Fulfilment", fulfilment));
+      const payment = order.order_status === "cancelled"
+        ? statusPill(payments.cancelled, "bad")
+        : statusSelect(order, "payment_status", "Payment", payments);
+      row.insertCell().append(payment);
+    }
+
+    async function loadBoard() {
+      const [orders, stats] = await Promise.all([
+        requestJSON("/api/orders"), requestJSON("/api/analytics")
+      ]);
+
+      document.querySelector("#order-count").textContent = stats.order_count;
+      document.querySelector("#completed").textContent = stats.completed_count;
+      document.querySelector("#collected").textContent = money.format(stats.collected_pkr);
+      document.querySelector("#outstanding").textContent = money.format(stats.outstanding_pkr);
+
+      topDishes.replaceChildren();
+      for (const dish of stats.top_dishes) {
+        const item = document.createElement("li");
+        const name = document.createElement("span");
+        name.textContent = dish.name;
+        const quantity = document.createElement("strong");
+        quantity.textContent = dish.quantity;
+        const bar = document.createElement("progress");
+        bar.max = stats.top_dishes[0].quantity;
+        bar.value = dish.quantity;
+        bar.setAttribute("aria-label", `${dish.name}: ${dish.quantity} delivered`);
+        item.append(name, quantity, bar);
+        topDishes.append(item);
+      }
+      document.querySelector("#top-empty").hidden = stats.top_dishes.length > 0;
+
+      orderRows.replaceChildren();
+      for (const order of orders) {
+        renderOrder(orderRows.insertRow(), order);
+      }
+      showStatus(notice, orders.length ? "" : "No saved orders yet.");
+    }
+
+    const refresh = document.querySelector("#reload-board");
+
+    async function refreshBoard() {
+      if (refresh.disabled) return;
+      refresh.disabled = true;
+      for (const control of orderRows.querySelectorAll("select")) control.disabled = true;
+      showStatus(notice, "Loading orders and analytics…");
+      try {
+        await loadBoard();
+      } catch (error) {
+        showStatus(notice, error.message, "error");
+      } finally {
+        refresh.disabled = false;
+        for (const control of orderRows.querySelectorAll("select")) control.disabled = false;
+      }
+    }
+
+    refresh.addEventListener("click", refreshBoard);
+    refreshBoard();
+  </script>
+</body>
+</html>

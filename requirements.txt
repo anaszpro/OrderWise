@@ -3,3 +3,5 @@ av==18.1.0
 fastapi==0.165.0
 uvicorn==0.55.0
 python-multipart==0.0.34
+jiwer==4.0.0
+noisereduce==3.0.3

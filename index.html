@@ -3,79 +3,42 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>OrderWise</title>
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      background: #f4f6f3;
-      color: #17231c;
-      font: 16px/1.5 system-ui, sans-serif;
-    }
-    main { width: min(900px, calc(100% - 32px)); margin: 40px auto; }
-    h1 { margin: 0 0 20px; letter-spacing: -.04em; }
-    h2 { margin: 0 0 16px; font-size: 1.25rem; }
-    section {
-      margin-bottom: 16px;
-      padding: clamp(16px, 3vw, 28px);
-      background: white;
-      border: 1px solid #dbe3db;
-      border-radius: 14px;
-    }
-    label { display: block; margin: 12px 0 4px; font-weight: 600; }
-    input, textarea, select, button { font: inherit; }
-    input, textarea, select {
-      padding: 8px;
-      border: 1px solid #bfcbbf;
-      border-radius: 6px;
-      background: white;
-      color: inherit;
-    }
-    textarea, #address, #recording { width: 100%; }
-    textarea { resize: vertical; }
-    button {
-      padding: 8px 14px;
-      border: 1px solid transparent;
-      border-radius: 6px;
-      background: #1e5b40;
-      color: white;
-      cursor: pointer;
-    }
-    button:disabled { opacity: .55; cursor: wait; }
-    .secondary { background: white; color: #1e5b40; border-color: #bfcbbf; }
-    #submit { margin-top: 12px; }
-    #status:not(:empty) { margin: 12px 0 0; }
-    #unmatched-box { background: #fff5df; padding: 10px 12px; border-radius: 6px; }
-    .table-scroll { overflow-x: auto; }
-    table { border-collapse: collapse; width: 100%; min-width: 26rem; }
-    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #dbe3db; }
-    td select { width: 100%; }
-    td input { width: 4.5rem; }
-    .summary {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      margin-top: 16px;
-    }
-  </style>
+  <title>Orders | OrderWise</title>
+  <link rel="stylesheet" href="/static/orderwise.css">
 </head>
 <body>
-  <main>
-    <h1>OrderWise</h1>
+  <a class="skip-link" href="#workspace">Skip to content</a>
+  <aside class="sidebar">
+    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">O</span><span class="brand-name">OrderWise</span></a>
+    <nav aria-label="OrderWise navigation">
+      <a href="/" aria-current="page"><span class="nav-symbol" aria-hidden="true">&#9638;</span>Orders</a>
+      <a href="/menu"><span class="nav-symbol" aria-hidden="true">&#9776;</span>Menu</a>
+      <a href="/operations"><span class="nav-symbol" aria-hidden="true">&#9636;</span>Operations</a>
+    </nav>
+  </aside>
+  <main id="workspace" tabindex="-1">
+    <header class="page-header">
+      <div><h1>Voice ordering</h1><p>Upload customer voice notes, review draft tickets, and find saved orders.</p></div>
+      <a class="button" href="#upload">New voice order</a>
+    </header>
 
     <section>
-      <h2>Upload a voice note</h2>
+      <div class="section-head"><h2>Upload a voice note</h2></div>
       <form id="upload">
         <label for="recording">Customer recording</label>
-        <input id="recording" name="audio" type="file" accept="audio/*,video/mp4,.mp4" required>
+        <input id="recording" name="audio" type="file" accept="audio/*,video/mp4,.ogg,.m4a,.mp4" required>
         <button id="submit" type="submit">Generate draft ticket</button>
       </form>
       <p id="status" role="status"></p>
+      <p id="recording-links" hidden>
+        Recording ID <code id="recording-id"></code>
+        &#183; <a id="recording-result" target="_blank" rel="noopener">Speech result</a>
+        &#183; <a id="recording-audio">Download original audio</a>
+      </p>
     </section>
 
     <section id="review" hidden>
-      <h2>Review draft ticket</h2>
+      <div class="section-head"><h2>Review draft ticket</h2></div>
 
       <label for="transcript">Transcript</label>
       <textarea id="transcript" rows="3" dir="auto" readonly></textarea>
@@ -84,7 +47,7 @@
         <strong>Check this wording</strong> <span id="unmatched" dir="auto"></span>
       </p>
 
-      <div class="table-scroll">
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Draft ticket items">
         <table aria-label="Draft kitchen ticket">
           <thead>
             <tr><th>Dish</th><th>Quantity</th><th>Amount</th><th>Action</th></tr>
@@ -99,14 +62,47 @@
       </div>
 
       <label for="address">Delivery address</label>
-      <input id="address" type="text" dir="auto">
+      <input id="address" type="text" dir="auto" aria-describedby="address-suggestion">
+      <p id="address-suggestion"></p>
+
+      <label for="payment-method">Payment method</label>
+      <select id="payment-method">
+        <option value="cod">Cash on delivery</option>
+        <option value="bank_transfer">Bank transfer</option>
+      </select>
+
+      <div class="summary">
+        <button id="save-order" type="button">Save order</button>
+        <span id="save-status" role="status"></span>
+      </div>
+    </section>
+
+    <section>
+      <div class="section-head"><h2>Order history</h2><button id="reload-orders" class="secondary compact" type="button">Refresh</button></div>
+      <p id="orders-status" role="status"></p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Order history">
+        <table aria-label="Saved orders">
+          <thead>
+            <tr>
+              <th>Order</th>
+              <th>Items</th>
+              <th>Address</th>
+              <th>Total</th>
+              <th>Fulfilment</th>
+              <th>Payment</th>
+            </tr>
+          </thead>
+          <tbody id="saved-orders"></tbody>
+        </table>
+      </div>
     </section>
   </main>
 
+  <script src="/static/orderwise.js"></script>
   <script>
     const upload = document.querySelector("#upload");
     const submit = document.querySelector("#submit");
-    const status = document.querySelector("#status");
+    const uploadStatus = document.querySelector("#status");
     const review = document.querySelector("#review");
     const rows = document.querySelector("#items");
     const add = document.querySelector("#add");
@@ -116,6 +112,7 @@
     });
 
     let menu = [];
+    let draftRequestId = null;
 
     function updateTotal() {
       let amount = 0;
@@ -156,7 +153,7 @@
 
       const remove = document.createElement("button");
       remove.type = "button";
-      remove.className = "secondary";
+      remove.className = "secondary compact";
       remove.textContent = "Remove";
       remove.addEventListener("click", () => {
         row.remove();
@@ -166,28 +163,41 @@
     }
 
     add.addEventListener("click", () => {
+      if (!menu.length) return;
       addRow(menu[0].id, 1);
       updateTotal();
     });
 
     upload.addEventListener("submit", async event => {
       event.preventDefault();
+      if (submit.disabled) return;
+      const file = document.querySelector("#recording").files[0];
+      if (!file?.size) {
+        showStatus(uploadStatus, "Choose an audio or video recording with content.", "error");
+        return;
+      }
       review.hidden = true;
+      document.querySelector('#recording-links').hidden = true;
       submit.disabled = true;
-      status.textContent = "Transcribing the voice note…";
+      upload.setAttribute("aria-busy", "true");
+      showStatus(uploadStatus, "Transcribing the voice note…");
 
       try {
-        const response = await fetch("/api/tickets/draft", {
+        const data = await requestJSON("/api/tickets/draft", {
           method: "POST",
           body: new FormData(upload)
-        });
-        const data = await response.json().catch(() => null);
-        if (!response.ok) {
-          const detail = typeof data?.detail === "string" ? data.detail : "Audio processing failed.";
-          throw new Error(detail);
-        }
+        }, "Audio processing failed. Try another recording.");
 
         const ticket = data.ticket;
+        const recordingUrl = "/api/recordings/" + data.recording_id;
+        document.querySelector("#recording-id").textContent = data.recording_id;
+        document.querySelector("#recording-result").href = recordingUrl;
+        document.querySelector("#recording-audio").href = recordingUrl + "/audio";
+        document.querySelector("#recording-links").hidden = false;
+        draftRequestId = crypto.randomUUID();
+        paymentMethod.value = "cod";
+        showStatus(saveStatus);
+
         menu = data.menu;
         add.disabled = menu.length === 0;
         rows.replaceChildren();
@@ -195,17 +205,125 @@
         updateTotal();
 
         document.querySelector("#transcript").value = ticket.transcript;
-        document.querySelector("#address").value = "";
+        document.querySelector("#address").value = ticket.delivery_address || "";
+        document.querySelector("#address-suggestion").textContent = ticket.delivery_address
+          ? "Suggested from the transcript. Check it before saving."
+          : "No delivery address was detected. Enter it before saving.";
         document.querySelector("#unmatched").textContent = ticket.unmatched_text.join(" · ");
         document.querySelector("#unmatched-box").hidden = ticket.unmatched_text.length === 0;
         review.hidden = false;
-        status.textContent = ticket.items.length ? "Draft ready." : "Review the transcript and add items.";
+        showStatus(uploadStatus, ticket.items.length ? "Draft ready." : "Review the transcript and add items.");
       } catch (error) {
-        status.textContent = error.message;
+        showStatus(uploadStatus, error.message, "error");
       } finally {
+        upload.removeAttribute("aria-busy");
         submit.disabled = false;
       }
     });
+
+    const saveButton = document.querySelector("#save-order");
+    const saveStatus = document.querySelector("#save-status");
+    const paymentMethod = document.querySelector("#payment-method");
+
+    async function loadOrders() {
+      const history = document.querySelector("#saved-orders");
+      const message = document.querySelector("#orders-status");
+
+      const refresh = document.querySelector("#reload-orders");
+      if (refresh.disabled) return;
+      refresh.disabled = true;
+      showStatus(message, "Loading order history…");
+      try {
+        const orders = await requestJSON("/api/orders", undefined, "Could not load order history. Use Refresh to try again.");
+        history.replaceChildren();
+        for (const order of orders) {
+          const row = history.insertRow();
+          const method = order.payment_method === "cod" ? "Cash on delivery" : "Bank transfer";
+          const values = [
+            `#${order.id}`, order.item_summary, order.delivery_address,
+            money.format(order.total_pkr)
+          ];
+          for (const value of values) row.insertCell().textContent = value;
+
+          const fulfilment = { pending: "Awaiting outcome", delivered: "Delivered", cancelled: "Cancelled" };
+          row.insertCell().append(statusPill(fulfilment[order.order_status] || order.order_status,
+            order.order_status === "delivered" ? "good" : order.order_status === "cancelled" ? "bad" : ""));
+
+          const payment = document.createElement("div");
+          payment.className = "payment-cell";
+          const methodLabel = document.createElement("span");
+          methodLabel.textContent = method;
+          const labels = { pending: "Pending", paid: "Paid", cancelled: "Cancelled" };
+          payment.append(methodLabel, statusPill(labels[order.payment_status] || order.payment_status,
+            order.payment_status === "paid" ? "good" : order.payment_status === "cancelled" ? "bad" : ""));
+          row.insertCell().append(payment);
+        }
+        showStatus(message, orders.length ? "" : "No saved orders yet.");
+      } catch (error) {
+        showStatus(message, error.message, "error");
+      } finally {
+        refresh.disabled = false;
+      }
+    }
+
+    saveButton.addEventListener("click", async () => {
+      if (saveButton.disabled || submit.disabled || !draftRequestId) return;
+      const address = document.querySelector("#address");
+      if (!address.value.trim()) {
+        showStatus(saveStatus, "Enter the delivery address.", "error");
+        address.focus();
+        return;
+      }
+
+      const items = [];
+      for (const row of rows.rows) {
+        const quantity = row.querySelector("input");
+        if (!quantity.reportValidity()) return;
+
+        const menuItemId = Number(row.querySelector("select").value);
+        items.push({
+          menu_item_id: menuItemId,
+          quantity: quantity.valueAsNumber,
+          unit_price_pkr: menu.find(item => item.id === menuItemId).unit_price_pkr
+        });
+      }
+
+      if (!items.length) {
+        showStatus(saveStatus, "Add at least one dish.", "error");
+        return;
+      }
+
+      saveButton.disabled = true;
+      submit.disabled = true;
+      showStatus(saveStatus, "Saving order…");
+
+      try {
+        const result = await requestJSON("/api/orders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            request_id: draftRequestId,
+            delivery_address: address.value.trim(),
+            payment_method: paymentMethod.value,
+            transcript: document.querySelector("#transcript").value,
+            items
+          })
+        }, "Could not save this order. Try again.");
+
+        review.hidden = true;
+        upload.reset();
+        showStatus(uploadStatus, `Order #${result.id} saved.`);
+        await loadOrders();
+      } catch (error) {
+        showStatus(saveStatus, error.message, "error");
+      } finally {
+        saveButton.disabled = false;
+        submit.disabled = false;
+      }
+    });
+
+    document.querySelector("#reload-orders").addEventListener("click", loadOrders);
+    loadOrders();
   </script>
 </body>
 </html>

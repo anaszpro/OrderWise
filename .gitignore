@@ -1,0 +1,45 @@
+# Python environments and build output
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+dist/
+build/
+*.egg-info/
+
+# Local credentials and editor settings
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+.idea/
+.vscode/
+.codex/
+
+# Application data and private evaluation material
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+/orderwise_dataset/
+/evaluation*.json
+/recordings/
+/uploads/
+*.ogg
+*.oga
+*.opus
+*.m4a
+*.mp3
+*.mp4
+*.aac
+*.wav
+*.flac
+*.webm
+*.mov
+*.wma
+*.3gp
