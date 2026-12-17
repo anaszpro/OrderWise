@@ -93,6 +93,29 @@ input[type="file"]::file-selector-button {
   background: #f3e3d5; color: #6d3026; font: inherit; cursor: pointer;
 }
 #recording-links { overflow-wrap: anywhere; border-top: 1px solid var(--line); padding-top: 12px; color: var(--muted); }
+.draft-audio { max-width: 520px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: #faf3e9; }
+.draft-audio-heading { display: flex; align-items: baseline; gap: 8px; margin-bottom: 3px; }
+.draft-audio-heading h3 { flex-shrink: 0; margin: 0; font-size: 13px; }
+#draft-audio-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+.draft-audio-controls { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.draft-audio-play { width: 36px; height: 36px; min-height: 36px; padding: 0; border-radius: 50%; font: 700 15px/1 Arial, sans-serif; }
+.draft-audio-play[data-playing="false"] span { transform: translateX(1px); }
+.draft-audio-waveform { display: grid; align-items: center; min-height: 28px; color: var(--muted); font-size: 12px; }
+.draft-audio-waveform canvas { display: block; width: 100%; height: 28px; }
+input#draft-audio-seek {
+  --seek-track: linear-gradient(to right, var(--rust) var(--played, 0%), #ddc9b9 var(--played, 0%));
+  appearance: none; display: block; height: 16px; min-height: 16px;
+  margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer;
+}
+#draft-audio-seek:disabled { cursor: default; opacity: .65; }
+#draft-audio-seek::-webkit-slider-runnable-track { height: 3px; border-radius: 999px; background: var(--seek-track); }
+#draft-audio-seek::-moz-range-track { height: 3px; border-radius: 999px; background: var(--seek-track); }
+#draft-audio-seek::-webkit-slider-thumb {
+  appearance: none; width: 9px; height: 9px; margin-top: -3px;
+  border: 0; border-radius: 50%; background: var(--rust);
+}
+#draft-audio-seek::-moz-range-thumb { width: 9px; height: 9px; border: 0; border-radius: 50%; background: var(--rust); }
+.draft-audio-time { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #unmatched-box, #address-suggestion { padding: 9px 12px; border-radius: 8px; background: #fff1da; color: #664219; }
 [role="status"]:empty { margin: 0; }
 [role="status"] { color: var(--muted); margin: 10px 0; }

@@ -66,4 +66,9 @@ def draft_ticket(audio: Annotated[UploadFile, File()]) -> dict:
         ticket = build_ticket(transcription["text"], menu)
         recording_id = save_recording(path, audio.filename or "voice-note", transcription)
 
-    return {"ticket": ticket, "menu": menu, "recording_id": recording_id}
+    return {
+        "ticket": ticket,
+        "menu": menu,
+        "recording_id": recording_id,
+        "duration_seconds": duration,
+    }

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Orders | OrderWise</title>
-  <link rel="stylesheet" href="/static/orderwise.css">
+  <link rel="stylesheet" href="/static/orderwise.css?v=2">
 </head>
 <body>
   <a class="skip-link" href="#workspace">Skip to content</a>
@@ -39,6 +39,30 @@
 
     <section id="review" hidden>
       <div class="section-head"><h2>Review draft ticket</h2></div>
+
+      <div id="draft-audio" class="draft-audio" role="group" aria-labelledby="draft-audio-heading">
+        <div class="draft-audio-heading">
+          <h3 id="draft-audio-heading">Original recording</h3>
+          <span id="draft-audio-name"></span>
+        </div>
+        <div class="draft-audio-controls">
+          <button id="draft-audio-play" class="draft-audio-play" type="button" aria-label="Play recording" disabled>
+            <span aria-hidden="true">▶</span>
+          </button>
+          <div class="draft-audio-track">
+            <div class="draft-audio-waveform">
+              <canvas id="draft-audio-wave" aria-hidden="true" hidden></canvas>
+              <span id="draft-audio-wave-status"></span>
+            </div>
+            <input id="draft-audio-seek" type="range" min="0" max="0" value="0" step="any" aria-label="Recording playback position" disabled>
+          </div>
+          <div class="draft-audio-time">
+            <span id="draft-audio-current">0:00</span> / <span id="draft-audio-duration">—</span>
+          </div>
+        </div>
+        <p id="draft-audio-error" role="status"></p>
+        <audio id="draft-audio-media" preload="metadata"></audio>
+      </div>
 
       <label for="transcript">Transcript</label>
       <textarea id="transcript" rows="3" dir="auto" readonly></textarea>
@@ -99,6 +123,7 @@
   </main>
 
   <script src="/static/orderwise.js"></script>
+  <script src="/static/draft-audio.js?v=2"></script>
   <script>
     const upload = document.querySelector("#upload");
     const submit = document.querySelector("#submit");
@@ -107,6 +132,7 @@
     const rows = document.querySelector("#items");
     const add = document.querySelector("#add");
     const total = document.querySelector("#total");
+    const draftAudio = createDraftAudioPlayer(document.querySelector("#draft-audio"));
     const money = new Intl.NumberFormat("en-PK", {
       style: "currency", currency: "PKR", maximumFractionDigits: 0
     });
@@ -177,6 +203,7 @@
         return;
       }
       review.hidden = true;
+      draftAudio.clear();
       document.querySelector('#recording-links').hidden = true;
       submit.disabled = true;
       upload.setAttribute("aria-busy", "true");
@@ -211,6 +238,7 @@
           : "No delivery address was detected. Enter it before saving.";
         document.querySelector("#unmatched").textContent = ticket.unmatched_text.join(" · ");
         document.querySelector("#unmatched-box").hidden = ticket.unmatched_text.length === 0;
+        draftAudio.setRecording(file, data.duration_seconds);
         review.hidden = false;
         showStatus(uploadStatus, ticket.items.length ? "Draft ready." : "Review the transcript and add items.");
       } catch (error) {
@@ -311,6 +339,7 @@
         }, "Could not save this order. Try again.");
 
         review.hidden = true;
+        draftAudio.clear();
         upload.reset();
         showStatus(uploadStatus, `Order #${result.id} saved.`);
         await loadOrders();
